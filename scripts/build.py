@@ -330,12 +330,13 @@ def prepare(trades):
     last, peak, logs = {}, {}, defaultdict(list)
     for t in clean:
         k = akey(t)
-        prev = last.get(k)
-        t["pair"] = (t["price"] / prev["price"] - 1) if prev and 14 <= (t["d"] - prev["d"]).days <= 730 else None
+        # 2주 이상 앞선 가장 최근 거래와 비교 (같은 주 거래끼리는 비교하지 않음)
+        prev = next((x for x in reversed(last.get(k, ())) if (t["d"] - x["d"]).days >= 14), None)
+        t["pair"] = (t["price"] / prev["price"] - 1) if prev and (t["d"] - prev["d"]).days <= 730 else None
         t["seen"] = k in peak
         t["high"] = t["seen"] and t["price"] > peak[k]
         peak[k] = max(peak.get(k, 0), t["price"])
-        last[k] = t
+        last.setdefault(k, []).append(t)
         basis = t["land"] if t["k"] == "rh" and t["land"] > 0 else t["area"]
         t["ppp"] = t["price"] / (basis / PY)
         logs[k].append(math.log(t["ppp"]))
@@ -556,7 +557,30 @@ def build(molit, rates, rone, zones, today, sample, subs=None):
             extra["sub"] = z["sub"]
         zone.append(item(f"z-{i}", z["name"], ts, rs, span=13, **extra))
 
+    by = defaultdict(list)
+    for t in apt:
+        if t["ok"]:
+            by[t["id"]].append(t)
+    search = []
+    for ts in by.values():
+        if len(ts) < 3:
+            continue
+        ts.sort(key=lambda t: t["d"], reverse=True)
+        half = [t for t in ts if (today - t["d"]).days <= 182] or ts[:3]
+        pairs = [t["pair"] for t in half if t["pair"] is not None]
+        t0 = ts[0]
+        search.append({
+            "n": t0["name"], "g": t0["gu"], "d": t0["dong"], "y": t0.get("built") or None,
+            "p": round(median([t["ppp"] for t in half])),
+            "c": round(median(pairs), 4) if pairs else None,
+            "v": sum(1 for t in ts if (today - t["d"]).days <= 365),
+            "t": [[t["d"].isoformat(), round(t["area"], 1), t["floor"], t["price"],
+                   round(t["pair"], 4) if t["pair"] is not None else None, int(t["high"])] for t in ts[:6]],
+        })
+    search.sort(key=lambda x: -x["v"])
+
     return {
+        "search": search,
         "updated": today.isoformat(),
         "sample": sample,
         "weeks": [w.isoformat() for w in weeks],
@@ -601,6 +625,8 @@ def main():
         subs = try_source("청약홈", collect_apply, os.environ.get("APPLY_KEY") or key, today)
     data = build(molit, rates, rone, zones, today, args.sample, subs)
     OUT.parent.mkdir(parents=True, exist_ok=True)
+    (OUT.parent / "search.json").write_text(
+        json.dumps(data.pop("search"), ensure_ascii=False, separators=(",", ":")), "utf-8")
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), "utf-8")
     print(f"저장: {OUT} · 매매 {len(molit['trades']):,} · 전월세 {len(molit['rents']):,} · 정비구역 {len(data['tabs']['zone'])}")
 

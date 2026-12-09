@@ -1,7 +1,7 @@
 (() => {
   const $ = (s) => document.querySelector(s);
   const state = { tab: "region", pick: {}, sort: null, asc: false };
-  let D;
+  let D, S = null, sLoad = null;
 
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
@@ -203,7 +203,54 @@
     return all.includes(state.pick[state.tab]) ? state.pick[state.tab] : all[0];
   }
 
+  // ───── 검색 ─────
+  const flat = (x) => String(x).replace(/\s/g, "").toLowerCase();
+  function renderSearch(q) {
+    const k = flat(q);
+    const agg = Object.values(D.tabs).flat().filter((it) => flat(it.name + (it.sub || "") + (it.gu || "")).includes(k)).slice(0, 15);
+    const cx = (S || []).map((c, i) => [c, i]).filter(([c]) => flat(c.n + c.d + c.g).includes(k)).slice(0, 60);
+    $("#chips").innerHTML = "";
+    $("#list tbody").innerHTML = agg.map(row).join("") + cx.map(([c, i]) => `<tr data-cx="${i}">
+        <td class="name">${esc(c.n)}<small>${esc(c.g)} · ${esc(c.d)}</small></td>
+        <td class="num">${ppp(c.p)}</td>
+        <td class="num ${cls(c.c)}" colspan="2">${pct(c.c)}</td>
+        <td class="num hide-s"></td>
+        <td class="num hide-s">${c.v.toLocaleString()}</td>
+        <td class="spark hide-s"></td>
+      </tr>`).join("");
+  }
+  function openComplex(i) {
+    const c = S[i];
+    $("#m-title").textContent = c.n;
+    $("#m-sub").textContent = [c.g, c.d, c.y ? `${c.y}년` : ""].filter(Boolean).join(" · ");
+    $("#m-body").innerHTML = `<div class="kpis">
+      ${kpi("평당가", ppp(c.p))}${kpi("동일평형 직전 대비", pct(c.c), cls(c.c))}${kpi("거래 1년", c.v.toLocaleString())}
+    </div><h3 class="m-sec">최근 거래</h3><table class="trades">
+      <thead><tr><th>계약일</th><th class="num">면적</th><th class="num">층</th><th class="num">가격</th><th class="num">직전 대비</th></tr></thead>
+      <tbody>${c.t.map((t) => `<tr><td>${t[0].slice(2).replaceAll("-", ".")}</td><td class="num">${t[1]}㎡</td><td class="num">${t[2]}</td>
+        <td class="num">${won(t[3])}${t[5] ? '<span class="hi">신고가</span>' : ""}</td><td class="num ${cls(t[4])}">${pct(t[4])}</td></tr>`).join("")}</tbody></table>`;
+    $("#modal").showModal();
+    $("#modal").scrollTop = 0;
+  }
+
+  function row(it) {
+    const n = it.now;
+    const sub = it.type ? [it.gu, D.stages[it.stage], it.sub].filter(Boolean).join(" · ") : it.sub || "";
+    const tag = it.type ? `<span class="tag">${esc(it.type)}</span>` : "";
+    return `<tr data-id="${it.id}" class="${n.thin ? "thin" : ""}">
+        <td class="name">${esc(it.name)}${tag}${sub ? `<small>${esc(sub)}</small>` : ""}</td>
+        <td class="num">${ppp(n.ppp)}</td>
+        <td class="num ${cls(n.chg4)}">${pct(n.chg4)}</td>
+        <td class="num ${cls(n.chg12)}"><span class="arrow ${n.trend}">${arrow[n.trend]}</span>${pct(n.chg12)}</td>
+        <td class="num hide-s">${ratio(n.jeonse)}</td>
+        <td class="num hide-s">${n.vol4.toLocaleString()}</td>
+        <td class="spark hide-s">${spark(it.series.idx, n.trend)}</td>
+      </tr>`;
+  }
+
   function renderList() {
+    const q = $("#q").value.trim();
+    if (q) return renderSearch(q);
     document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === state.tab));
     document.querySelectorAll("th[data-sort]").forEach((th) => {
       th.classList.toggle("sorted", th.dataset.sort === state.sort);
@@ -213,20 +260,7 @@
     $("#chips").innerHTML = cur
       ? (state.tab === "zone" ? ["전체", ...types] : types).map((t) => `<button class="${t === cur ? "on" : ""}" data-type="${t}">${t}</button>`).join("")
       : "";
-    $("#list tbody").innerHTML = items().map((it) => {
-      const n = it.now;
-      const sub = it.type ? [it.gu, D.stages[it.stage], it.sub].filter(Boolean).join(" · ") : it.sub || "";
-      const tag = it.type ? `<span class="tag">${esc(it.type)}</span>` : "";
-      return `<tr data-id="${it.id}" class="${n.thin ? "thin" : ""}">
-        <td class="name">${esc(it.name)}${tag}${sub ? `<small>${esc(sub)}</small>` : ""}</td>
-        <td class="num">${ppp(n.ppp)}</td>
-        <td class="num ${cls(n.chg4)}">${pct(n.chg4)}</td>
-        <td class="num ${cls(n.chg12)}"><span class="arrow ${n.trend}">${arrow[n.trend]}</span>${pct(n.chg12)}</td>
-        <td class="num hide-s">${ratio(n.jeonse)}</td>
-        <td class="num hide-s">${n.vol4.toLocaleString()}</td>
-        <td class="spark hide-s">${spark(it.series.idx, n.trend)}</td>
-      </tr>`;
-    }).join("");
+    $("#list tbody").innerHTML = items().map(row).join("");
   }
 
   // ───── 모달 ─────
@@ -289,6 +323,7 @@
   $("#tabs").addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
+    $("#q").value = "";
     state.tab = b.dataset.tab;
     store.set("tab", state.tab);
     renderList();
@@ -308,8 +343,15 @@
     renderList();
   });
   $("#list tbody").addEventListener("click", (e) => {
+    const cx = e.target.closest("tr[data-cx]");
+    if (cx) return openComplex(+cx.dataset.cx);
     const tr = e.target.closest("tr[data-id]");
     if (tr) open(tr.dataset.id);
+  });
+  $("#q").addEventListener("input", () => {
+    if (!D) return;
+    if (!sLoad) sLoad = fetch("data/search.json", { cache: "no-cache" }).then((r) => r.json()).then((d) => { S = d; renderList(); }).catch(() => {});
+    renderList();
   });
   $("#m-close").addEventListener("click", () => $("#modal").close());
   $("#modal").addEventListener("click", (e) => { if (e.target === $("#modal")) $("#modal").close(); });
