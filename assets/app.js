@@ -39,11 +39,13 @@
 
   // 주간: "2026-01-05" / 월간: "202601"
   function ticks(labels) {
+    const ym = (l) => { const s = String(l); return s.includes("-") ? [s.slice(2, 4), s.slice(5, 7)] : [s.slice(2, 4), s.slice(4, 6)]; };
+    const every = new Set(labels.map((l) => ym(l).join(""))).size <= 15; // 1년 안쪽이면 매달
     const out = [];
     let prev = "";
     labels.forEach((l, i) => {
-      const s = String(l), m = s.includes("-") ? s.slice(5, 7) : s.slice(4, 6), y = s.slice(2, 4);
-      if (m !== prev && i > 0 && (+m - 1) % 3 === 0) out.push([i, `${y}.${m}`]);
+      const [y, m] = ym(l);
+      if (m !== prev && i > 0 && (every || (+m - 1) % 3 === 0)) out.push([i, every ? (m === "01" ? `${y}.1` : `${+m}`) : `${y}.${m}`]);
       prev = m;
     });
     return out;
