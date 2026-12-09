@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>서울 집값</title>
+<link rel="stylesheet" href="assets/style.css?v=6">
+</head>
+<body>
+<header>
+  <h1>서울 집값</h1>
+  <span id="meta"></span>
+</header>
+<section id="strip"></section>
+<nav id="tabs" role="tablist">
+  <button role="tab" data-tab="region">권역</button>
+  <button role="tab" data-tab="gu">구</button>
+  <button role="tab" data-tab="band">가격대</button>
+  <button role="tab" data-tab="kind">연식·평형</button>
+  <button role="tab" data-tab="zone">정비구역</button>
+</nav>
+<div id="chips"></div>
+<main>
+  <table id="list">
+    <thead>
+      <tr>
+        <th data-sort="name">이름</th>
+        <th data-sort="ppp" class="num">평당가</th>
+        <th data-sort="chg4" class="num">4주</th>
+        <th data-sort="chg12" class="num">12주</th>
+        <th data-sort="jeonse" class="num hide-s">전세가율</th>
+        <th data-sort="vol4" class="num hide-s">거래</th>
+        <th class="spark-h hide-s"></th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</main>
+<dialog id="modal">
+  <div class="m-head">
+    <div><h2 id="m-title"></h2><span id="m-sub"></span></div>
+    <button id="m-close" aria-label="닫기">✕</button>
+  </div>
+  <div id="m-body"></div>
+</dialog>
+<script src="assets/app.js?v=6"></script>
+</body>
+</html>

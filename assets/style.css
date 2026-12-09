@@ -1,0 +1,141 @@
+:root {
+  --bg: #f6f7f9;
+  --card: #ffffff;
+  --text: #16181d;
+  --muted: #6b7280;
+  --line: #e5e7eb;
+  --accent: #2f5bea;
+  --up: #d93a3a;
+  --down: #2f6fe0;
+  --flat: #8a9099;
+  --soft: #eef1f6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101216;
+    --card: #181b21;
+    --text: #e8eaee;
+    --muted: #8d94a0;
+    --line: #2a2e36;
+    --accent: #6f8fff;
+    --up: #ff6b6b;
+    --down: #5f9bff;
+    --flat: #7c838f;
+    --soft: #20242c;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  font-variant-numeric: tabular-nums;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 0 16px 48px;
+}
+header { display: flex; align-items: baseline; gap: 10px; padding: 20px 0 12px; }
+h1 { font-size: 20px; margin: 0; }
+#meta { color: var(--muted); font-size: 13px; }
+.badge { background: #f5a623; color: #000; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 4px; margin-left: 4px; }
+
+#strip { display: grid; grid-template-columns: repeat(var(--n, 4), 1fr); gap: 8px; margin-bottom: 14px; }
+#strip:empty { display: none; }
+#strip button {
+  background: var(--card); border: 0; border-radius: 12px; padding: 12px 14px; text-align: left;
+  color: var(--text); font: inherit; cursor: pointer;
+}
+#strip button:hover { background: var(--soft); }
+#strip b { display: block; font-size: 19px; }
+#strip span { font-size: 12px; color: var(--muted); }
+tr.thin td { opacity: .45; }
+.ev { stroke: var(--muted); stroke-dasharray: 2 3; }
+.legend { display: flex; gap: 12px; font-size: 12px; color: var(--muted); margin: -2px 0 4px; }
+.legend i { display: inline-block; width: 10px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
+
+nav { display: flex; gap: 4px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+nav button {
+  background: none; border: 0; color: var(--muted); font: inherit; font-weight: 600;
+  padding: 10px 14px; border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap;
+}
+nav button.on { color: var(--text); border-bottom-color: var(--accent); }
+
+#chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 0 0; }
+#chips:empty { display: none; }
+#chips button {
+  background: var(--soft); color: var(--muted); border: 0; border-radius: 99px;
+  padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer;
+}
+#chips button.on { background: var(--accent); color: #fff; }
+
+main { background: var(--card); border-radius: 12px; margin-top: 12px; overflow: hidden; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 11px 12px; text-align: left; border-bottom: 1px solid var(--line); }
+th { font-size: 12px; color: var(--muted); font-weight: 600; cursor: pointer; user-select: none; }
+th.sorted::after { content: " ↓"; }
+th.sorted.asc::after { content: " ↑"; }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: var(--soft); }
+tbody tr:last-child td { border-bottom: 0; }
+.num { text-align: right; white-space: nowrap; }
+.name { font-weight: 600; }
+.name small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+.up { color: var(--up); }
+.down { color: var(--down); }
+.flat { color: var(--flat); }
+.arrow { font-size: 11px; margin-right: 4px; }
+td.spark { width: 110px; padding: 6px 12px; }
+.spark-h { width: 110px; }
+.tag { display: inline-block; font-size: 11px; color: var(--muted); background: var(--soft); border-radius: 4px; padding: 0 5px; margin-left: 6px; font-weight: 500; vertical-align: 1px; }
+
+dialog {
+  border: 0; border-radius: 16px; padding: 0; width: min(760px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px); background: var(--card); color: var(--text);
+}
+dialog::backdrop { background: rgba(0, 0, 0, .45); }
+.m-head {
+  display: flex; justify-content: space-between; align-items: flex-start; padding: 18px 20px 6px;
+  position: sticky; top: 0; background: var(--card); z-index: 1;
+}
+.m-head h2 { margin: 0; font-size: 19px; }
+#m-sub { color: var(--muted); font-size: 13px; }
+#m-close { background: none; border: 0; color: var(--muted); font-size: 18px; cursor: pointer; padding: 4px 8px; }
+#m-body { padding: 6px 20px 22px; }
+
+.steps { display: flex; margin: 10px 0 16px; }
+.steps div { flex: 1; text-align: center; font-size: 11px; color: var(--muted); position: relative; padding-top: 16px; }
+.steps div::before {
+  content: ""; position: absolute; top: 4px; left: 50%; width: 9px; height: 9px; margin-left: -4.5px;
+  border-radius: 50%; background: var(--line); z-index: 1;
+}
+.steps div::after { content: ""; position: absolute; top: 8px; left: -50%; width: 100%; height: 2px; background: var(--line); }
+.steps div:first-child::after { display: none; }
+.steps div.done::before, .steps div.done::after { background: var(--accent); }
+.steps div.cur { color: var(--text); font-weight: 700; }
+.steps div.cur::before { width: 13px; height: 13px; margin-left: -6.5px; top: 2px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0 18px; }
+.kpis + .kpis { margin-top: -10px; }
+.kpi { background: var(--soft); border-radius: 10px; padding: 10px 12px; }
+.kpi b { display: block; font-size: 18px; }
+.kpi span { font-size: 12px; color: var(--muted); }
+
+.chart { margin-bottom: 16px; }
+.chart h3, .m-sec { font-size: 13px; color: var(--muted); font-weight: 600; margin: 0 0 6px; }
+.chart svg { display: block; width: 100%; height: auto; }
+.chart text { fill: var(--muted); font-size: 10px; }
+.grid { stroke: var(--line); }
+
+.trades td, .trades th { padding: 7px 6px; font-size: 13px; }
+.trades th { cursor: default; }
+.hi { color: var(--up); font-weight: 700; font-size: 11px; margin-left: 4px; }
+
+@media (max-width: 560px) {
+  .hide-s { display: none; }
+  th, td { padding: 10px 8px; }
+  .kpis { grid-template-columns: repeat(2, 1fr); }
+  #strip { grid-template-columns: repeat(2, 1fr); }
+  .chart text { font-size: 18px; }
+  .trades .hide-s { display: none; }
+}

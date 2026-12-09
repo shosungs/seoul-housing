@@ -1,0 +1,36 @@
+name: daily
+
+on:
+  schedule:
+    - cron: "0 21 * * *" # 매일 06:00 KST
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/cache@v4
+        with:
+          path: data/cache
+          key: molit-${{ github.run_id }}
+          restore-keys: molit-
+      - run: python scripts/build.py
+        env:
+          MOLIT_KEY: ${{ secrets.MOLIT_KEY }}
+          ECOS_KEY: ${{ secrets.ECOS_KEY }}
+          RONE_KEY: ${{ secrets.RONE_KEY }}
+          SEOUL_KEY: ${{ secrets.SEOUL_KEY }}
+          APPLY_KEY: ${{ secrets.APPLY_KEY }}
+      - run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || git commit -m "data: $(date -u +%F)"
+          git push
