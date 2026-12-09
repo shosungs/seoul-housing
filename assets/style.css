@@ -146,3 +146,6 @@ dialog::backdrop { background: rgba(0, 0, 0, .45); }
 }
 #q:focus { border-color: var(--accent); }
 header { align-items: center; }
+.trades tbody tr { cursor: default; }
+.trades tbody tr[data-cx] { cursor: pointer; }
+.trades tbody tr:not([data-cx]):hover { background: none; }

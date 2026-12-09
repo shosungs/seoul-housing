@@ -208,7 +208,8 @@
   function renderSearch(q) {
     const k = flat(q);
     const agg = Object.values(D.tabs).flat().filter((it) => flat(it.name + (it.sub || "") + (it.gu || "")).includes(k)).slice(0, 15);
-    const cx = (S || []).map((c, i) => [c, i]).filter(([c]) => flat(c.n + c.d + c.g).includes(k)).slice(0, 60);
+    const cx = (S || []).map((c, i) => [c, i]).filter(([c]) => flat(c.n + c.d + c.g).includes(k))
+      .sort((a, b) => (a[0].k || 0) - (b[0].k || 0)).slice(0, 60);
     $("#chips").innerHTML = "";
     $("#list tbody").innerHTML = agg.map(row).join("") + cx.map(([c, i]) => `<tr data-cx="${i}">
         <td class="name">${esc(c.n)}<small>${esc(c.g)} · ${esc(c.d)}</small></td>
@@ -222,11 +223,11 @@
   function openComplex(i) {
     const c = S[i];
     $("#m-title").textContent = c.n;
-    $("#m-sub").textContent = [c.g, c.d, c.y ? `${c.y}년` : ""].filter(Boolean).join(" · ");
+    $("#m-sub").textContent = [c.g, c.d + (c.j ? ` ${c.j}` : ""), c.y ? `${c.y}년` : ""].filter(Boolean).join(" · ");
     $("#m-body").innerHTML = `<div class="kpis">
-      ${kpi("평당가", ppp(c.p))}${kpi("동일평형 직전 대비", pct(c.c), cls(c.c))}${kpi("거래 1년", c.v.toLocaleString())}
+      ${kpi(c.k ? "대지지분 평당가" : "평당가", ppp(c.p))}${kpi("동일평형 직전 대비", pct(c.c), cls(c.c))}${kpi("거래 1년", c.v.toLocaleString())}
     </div><h3 class="m-sec">최근 거래</h3><table class="trades">
-      <thead><tr><th>계약일</th><th class="num">면적</th><th class="num">층</th><th class="num">가격</th><th class="num">직전 대비</th></tr></thead>
+      <thead><tr><th>계약일</th><th class="num">${c.k ? "대지" : "면적"}</th><th class="num">층</th><th class="num">가격</th><th class="num">직전 대비</th></tr></thead>
       <tbody>${c.t.map((t) => `<tr><td>${t[0].slice(2).replaceAll("-", ".")}</td><td class="num">${t[1]}㎡</td><td class="num">${t[2]}</td>
         <td class="num">${won(t[3])}${t[5] ? '<span class="hi">신고가</span>' : ""}</td><td class="num ${cls(t[4])}">${pct(t[4])}</td></tr>`).join("")}</tbody></table>`;
     $("#modal").showModal();
@@ -304,7 +305,7 @@
 
     const trades = it.recent.length ? `<h3 class="m-sec">최근 거래</h3><table class="trades">
       <thead><tr><th>계약일</th><th>단지</th><th class="num">${land ? "대지" : "면적"}</th><th class="num hide-s">층</th><th class="num">가격</th><th class="num">직전 대비</th></tr></thead>
-      <tbody>${it.recent.map((t) => `<tr>
+      <tbody>${it.recent.map((t, i) => `<tr data-rt="${i}">
         <td>${t.d.slice(5).replace("-", ".")}</td>
         <td>${esc(t.name)}</td>
         <td class="num">${(land ? t.land : t.area) ?? "–"}㎡</td>
@@ -314,6 +315,14 @@
       </tr>`).join("")}</tbody></table>` : "";
 
     $("#m-body").innerHTML = steps + kpis + kpis2 + charts + trades + subTable(gsubs);
+    const find = (t) => S.findIndex((c) => c.n === t.name && c.g === t.gu && c.d === t.dong && (t.k === "rh" ? c.k && c.j === t.jibun : !c.k));
+    loadSearch().then(() => {
+      if (!S) return;
+      document.querySelectorAll("#m-body tr[data-rt]").forEach((tr) => {
+        const i = find(it.recent[+tr.dataset.rt]);
+        if (i >= 0) tr.dataset.cx = i; else tr.classList.add("still");
+      });
+    });
     $("#modal").showModal();
     $("#modal").scrollTop = 0;
   }
@@ -348,10 +357,18 @@
     const tr = e.target.closest("tr[data-id]");
     if (tr) open(tr.dataset.id);
   });
+  function loadSearch() {
+    if (!sLoad) sLoad = fetch("data/search.json", { cache: "no-cache" }).then((r) => r.json()).then((d) => { S = d; }).catch(() => {});
+    return sLoad;
+  }
   $("#q").addEventListener("input", () => {
     if (!D) return;
-    if (!sLoad) sLoad = fetch("data/search.json", { cache: "no-cache" }).then((r) => r.json()).then((d) => { S = d; renderList(); }).catch(() => {});
+    if (!S) loadSearch().then(renderList);
     renderList();
+  });
+  $("#m-body").addEventListener("click", (e) => {
+    const tr = e.target.closest("tr[data-cx]");
+    if (tr) openComplex(+tr.dataset.cx);
   });
   $("#m-close").addEventListener("click", () => $("#modal").close());
   $("#modal").addEventListener("click", (e) => { if (e.target === $("#modal")) $("#modal").close(); });

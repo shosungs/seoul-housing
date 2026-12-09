@@ -438,7 +438,8 @@ def stats(raw, allrents, weeks, rent_start=None, span=4):
             "corp": share([t for t in trades if ago(t, 0, 91)], lambda t: t["corp"]),
         },
         "recent": [
-            {"d": t["d"].isoformat(), "name": t["name"], "dong": t["dong"], "area": round(t["area"], 1),
+            {"d": t["d"].isoformat(), "name": t["name"], "gu": t["gu"], "dong": t["dong"], "jibun": t["jibun"],
+             "k": t["k"], "area": round(t["area"], 1),
              "land": round(t["land"], 1) if t.get("land") else None, "floor": t["floor"], "price": t["price"],
              "pair": round(t["pair"], 4) if t["pair"] is not None else None, "high": t["high"]}
             for t in sorted(trades, key=lambda t: t["d"], reverse=True)[:12]
@@ -558,25 +559,30 @@ def build(molit, rates, rone, zones, today, sample, subs=None):
         zone.append(item(f"z-{i}", z["name"], ts, rs, span=13, **extra))
 
     by = defaultdict(list)
-    for t in apt:
+    for t in clean:
         if t["ok"]:
             by[t["id"]].append(t)
     search = []
     for ts in by.values():
-        if len(ts) < 3:
+        t0 = ts[0]
+        villa = t0["k"] == "rh"
+        if villa and len(ts) < 2:  # 거래 한 건뿐인 빌라는 더 보여 줄 것이 없음
             continue
         ts.sort(key=lambda t: t["d"], reverse=True)
         half = [t for t in ts if (today - t["d"]).days <= 182] or ts[:3]
         pairs = [t["pair"] for t in half if t["pair"] is not None]
-        t0 = ts[0]
-        search.append({
+        e = {
             "n": t0["name"], "g": t0["gu"], "d": t0["dong"], "y": t0.get("built") or None,
             "p": round(median([t["ppp"] for t in half])),
             "c": round(median(pairs), 4) if pairs else None,
             "v": sum(1 for t in ts if (today - t["d"]).days <= 365),
-            "t": [[t["d"].isoformat(), round(t["area"], 1), t["floor"], t["price"],
-                   round(t["pair"], 4) if t["pair"] is not None else None, int(t["high"])] for t in ts[:6]],
-        })
+            "t": [[t["d"].isoformat(), round(t["land"] if villa and t["land"] > 0 else t["area"], 1), t["floor"],
+                   t["price"], round(t["pair"], 4) if t["pair"] is not None else None, int(t["high"])]
+                  for t in ts[:4 if villa else 6]],
+        }
+        if villa:
+            e["k"], e["j"] = 1, t0["jibun"]
+        search.append(e)
     search.sort(key=lambda x: -x["v"])
 
     return {
