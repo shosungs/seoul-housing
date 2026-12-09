@@ -28,6 +28,7 @@ jobs:
           RONE_KEY: ${{ secrets.RONE_KEY }}
           SEOUL_KEY: ${{ secrets.SEOUL_KEY }}
           APPLY_KEY: ${{ secrets.APPLY_KEY }}
+          VWORLD_KEY: ${{ secrets.VWORLD_KEY }}
       - run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"

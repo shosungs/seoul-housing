@@ -171,13 +171,25 @@ def upis_zones(rows, dong_gu, since=2015):
                 singles.append({"name": apts[0] if len(apts) == 1 else name[:20], "gu": gu, "dong": dong,
                                 "type": t, "stage": 1, "apts": apts, "sub": dong})
             continue
-        g = groups.setdefault((gu, dong, t), {"names": [], "date": date})
+        g = groups.setdefault((gu, dong, t), {"names": [], "date": date, "members": []})
         g["names"].append(name)
         g["date"] = max(g["date"], date)
+        jb = re.search(r"(산\s*)?(\d+(?:-\d+)?)\s*(?:번지|일대|일원|외|$)", (r.get("PSTN_NM") or "").split(dong[:-1])[-1])
+        g["members"].append({"name": name, "date": date,
+                             "jibun": (("산" if jb.group(1) else "") + jb.group(2)) if jb else None})
     return singles + [
-        {"name": f"{dong} 일대", "gu": gu, "dong": dong, "type": t, "stage": 1, "sub": " · ".join(sorted(v["names"])[:4])}
+        {"name": f"{dong} 일대", "gu": gu, "dong": dong, "type": t, "stage": 1,
+         "sub": " · ".join(sorted(v["names"])[:4]), "members": v["members"]}
         for (gu, dong, t), v in sorted(groups.items())
     ]
+
+
+def short_zone(name):
+    """'상도15구역 주택정비형 재개발구역' → '상도15구역'"""
+    s = re.sub(GU_PREFIX, "", name.strip())
+    s = re.sub(r"\s*\(.*$", "", s)
+    s = re.sub(r"\s*(주택정비형|도시정비형|주택|도시환경)?\s*(공공)?\s*(재개발|정비).*$|\s*재정비촉진.*$", "", s).strip()
+    return s if len(s) >= 2 else name.strip()
 
 
 GU_PREFIX = r"^(서울(특별)?시)?\s*[가-힣]{1,3}구\s+"
@@ -252,3 +264,79 @@ def fnum0(v):
         return float(str(v).replace(",", "").strip() or 0)
     except ValueError:
         return 0.0
+
+
+# ───────────── 브이월드: 지번 주소 → 좌표 (WGS84) ─────────────
+def geocode(key, gu, dong, jibun):
+    """(경도, 위도) 또는 None"""
+    addr = f"서울특별시 {gu if gu.endswith('구') else gu + '구'} {dong} {jibun}"
+    q = urllib.parse.urlencode({"service": "address", "request": "getcoord", "version": "2.0", "crs": "epsg:4326",
+                                "type": "parcel", "refine": "false", "simple": "true", "format": "json",
+                                "address": addr, "key": key})
+    d = json.loads(get(f"https://api.vworld.kr/req/address?{q}"))["response"]
+    if d.get("status") != "OK":
+        if d.get("status") == "NOT_FOUND":
+            return None
+        raise RuntimeError(f"브이월드 {addr}: {str(d)[:200]}")
+    p = d["result"]["point"]
+    return round(float(p["x"]), 6), round(float(p["y"]), 6)
+
+
+# ───────────── 정비구역 경계 (국토교통부 연속주제도 UD602, EPSG:5186) ─────────────
+def read_shp(path):
+    """폴리곤 shp → [(xmin, ymin, xmax, ymax, [ring, ...])]. ring = [(x, y), ...]"""
+    import struct
+    b = open(path, "rb").read()
+    out, o = [], 100
+    while o < len(b):
+        n = struct.unpack(">i", b[o + 4:o + 8])[0] * 2
+        rec = b[o + 8:o + 8 + n]
+        o += 8 + n
+        if struct.unpack("<i", rec[:4])[0] != 5:
+            out.append(None)
+            continue
+        box = struct.unpack("<4d", rec[4:36])
+        parts, npts = struct.unpack("<2i", rec[36:44])
+        idx = list(struct.unpack(f"<{parts}i", rec[44:44 + 4 * parts])) + [npts]
+        pts = struct.unpack(f"<{npts * 2}d", rec[44 + 4 * parts:44 + 4 * parts + 16 * npts])
+        rings = [[(pts[2 * k], pts[2 * k + 1]) for k in range(idx[i], idx[i + 1])] for i in range(parts)]
+        out.append((*box, rings))
+    return out
+
+
+def tm5186(lon, lat):
+    """WGS84 경위도 → 중부원점(EPSG:5186) 평면좌표"""
+    a, f = 6378137.0, 1 / 298.257222101
+    e2 = 2 * f - f * f
+    ep2 = e2 / (1 - e2)
+    phi, lam, phi0, lam0 = map(math.radians, (lat, lon, 38.0, 127.0))
+
+    def m(p):
+        return a * ((1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256) * p
+                    - (3 * e2 / 8 + 3 * e2 ** 2 / 32 + 45 * e2 ** 3 / 1024) * math.sin(2 * p)
+                    + (15 * e2 ** 2 / 256 + 45 * e2 ** 3 / 1024) * math.sin(4 * p)
+                    - (35 * e2 ** 3 / 3072) * math.sin(6 * p))
+
+    n = a / math.sqrt(1 - e2 * math.sin(phi) ** 2)
+    t, c, aa = math.tan(phi) ** 2, ep2 * math.cos(phi) ** 2, (lam - lam0) * math.cos(phi)
+    x = 200000 + n * (aa + (1 - t + c) * aa ** 3 / 6 + (5 - 18 * t + t * t + 72 * c - 58 * ep2) * aa ** 5 / 120)
+    y = 600000 + m(phi) - m(phi0) + n * math.tan(phi) * (
+        aa ** 2 / 2 + (5 - t + 9 * c + 4 * c * c) * aa ** 4 / 24 + (61 - 58 * t + t * t + 600 * c - 330 * ep2) * aa ** 6 / 720)
+    return x, y
+
+
+def inside(x, y, rings):
+    hit = False
+    for r in rings:
+        j = len(r) - 1
+        for i in range(len(r)):
+            (xi, yi), (xj, yj) = r[i], r[j]
+            if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+                hit = not hit
+            j = i
+    return hit
+
+
+def polys_at(polys, lon, lat):
+    x, y = tm5186(lon, lat)
+    return [i for i, p in enumerate(polys) if p and p[0] <= x <= p[2] and p[1] <= y <= p[3] and inside(x, y, p[4])]

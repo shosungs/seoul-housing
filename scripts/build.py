@@ -9,6 +9,7 @@
   RONE_KEY   한국부동산원 R-ONE: 주간 매매가격지수, 매매수급지수
   SEOUL_KEY  서울 열린데이터광장: 정비구역(upisRebuild)
   APPLY_KEY  공공데이터포털: 청약홈 분양정보·경쟁률 (없으면 MOLIT_KEY로 시도)
+  VWORLD_KEY 브이월드: 빌라 지번 → 좌표 (정비구역 경계 안 거래만 골라내는 데 사용)
 """
 import argparse
 import datetime as dt
@@ -24,11 +25,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sources  # noqa: E402
+import geo as geomod  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / "data" / "cache"
 OUT = ROOT / "data" / "summary.json"
 ZONES = ROOT / "data" / "zones.json"
+SHP = ROOT / "data" / "shp" / "UD602_seoul.shp"
 
 PY = 3.3058
 WEEKS = 52
@@ -448,6 +451,8 @@ def stats(raw, allrents, weeks, rent_start=None, span=4):
 
 
 def in_zone(t, z):
+    if z.get("poly") is not None:  # 경계선 안에 있는 빌라만
+        return t["k"] == "rh" and z["poly"] in t.get("pz", ())
     if t["gu"] != z["gu"] or t["dong"] != z["dong"]:
         return False
     if z.get("apts"):  # 재건축: 단지명 일치
@@ -598,7 +603,44 @@ def build(molit, rates, rone, zones, today, sample, subs=None):
     }
 
 
-def load_zones(molit, seoul_key):
+def split_by_boundary(auto, molit, vkey):
+    """동 단위로 묶인 재개발 구역을 경계선으로 나눈다. 대표 번지가 들어 있는 경계 = 그 구역."""
+    if not SHP.exists():
+        return auto
+    polys = sources.read_shp(SHP)
+    rh = [t for t in molit["trades"] + molit["rents"] if t["k"] == "rh"]
+    reps = [{"gu": z["gu"], "dong": z["dong"], "jibun": m["jibun"]}
+            for z in auto for m in z.get("members", ()) if m["jibun"]]
+    geo = geomod.fill(vkey, [t for t in molit["trades"] if t["k"] == "rh"] + reps)
+    if not geo:
+        return auto
+    at = {}
+
+    def where(t):
+        k = geomod.gkey(t)
+        if k not in at:
+            at[k] = sources.polys_at(polys, *geo[k]) if geo.get(k) else ()
+        return at[k]
+
+    for t in rh:
+        t["pz"] = where(t)
+    out, found = [], {}
+    for z in auto:
+        if "members" not in z:
+            out.append(z)
+            continue
+        for m in z["members"]:
+            for i in where({"gu": z["gu"], "dong": z["dong"], "jibun": m["jibun"]}) if m["jibun"] else ():
+                if i not in found or m["date"] > found[i]["date"]:
+                    found[i] = {"name": sources.short_zone(m["name"]), "gu": z["gu"], "dong": z["dong"],
+                                "type": z["type"], "stage": 1, "poly": i, "date": m["date"],
+                                "sub": f"{z['dong']} · {m['name']}"}
+    lost = sum(1 for z in auto for m in z.get("members", ())) - len(found)
+    print(f"경계 연결: 구역 {len(found)} · 경계 못 찾음 {lost}", flush=True)
+    return out + sorted(found.values(), key=lambda z: (z["gu"], z["name"]))
+
+
+def load_zones(molit, seoul_key, vkey=None):
     manual = json.loads(ZONES.read_text("utf-8")) if ZONES.exists() else []
     auto = []
     if seoul_key:
@@ -608,8 +650,9 @@ def load_zones(molit, seoul_key):
         uniq = {d: next(iter(g)) for d, g in dong_gu.items() if len(g) == 1}
         rows = try_source("서울시 정비구역", sources.seoul_upis, seoul_key) or []
         auto = [z for z in sources.upis_zones(rows, uniq) if z["gu"] in GU.values()]
+        auto = split_by_boundary(auto, molit, vkey)
     taken = {(z["gu"], z["dong"], z["type"]) for z in manual if not z.get("jibun")}
-    return manual + [z for z in auto if (z["gu"], z["dong"], z["type"]) not in taken]
+    return manual + [z for z in auto if z.get("poly") is not None or (z["gu"], z["dong"], z["type"]) not in taken]
 
 
 def main():
@@ -627,7 +670,7 @@ def main():
         ek, rk = os.environ.get("ECOS_KEY"), os.environ.get("RONE_KEY")
         rates = try_source("한국은행", collect_rates, ek, today) if ek else None
         rone = try_source("부동산원", collect_rone, rk) if rk else None
-        zones = load_zones(molit, os.environ.get("SEOUL_KEY"))
+        zones = load_zones(molit, os.environ.get("SEOUL_KEY"), os.environ.get("VWORLD_KEY"))
         subs = try_source("청약홈", collect_apply, os.environ.get("APPLY_KEY") or key, today)
     data = build(molit, rates, rone, zones, today, args.sample, subs)
     OUT.parent.mkdir(parents=True, exist_ok=True)

@@ -11,6 +11,7 @@
 | `RONE_KEY` | reb.or.kr/r-one | 주간 매매가격지수, 매매수급지수 | |
 | `SEOUL_KEY` | data.seoul.go.kr | 정비구역(재개발·재건축) 목록 | |
 | `APPLY_KEY` | data.go.kr (청약홈 분양정보·경쟁률) | 서울 분양 경쟁률, 입주 예정 물량 | 없으면 MOLIT_KEY로 시도 |
+| `VWORLD_KEY` | vworld.kr (지오코더) | 빌라 지번 → 좌표. 정비구역 경계 안 거래만 골라냄 | |
 
 ## 로컬 실행
 
@@ -28,3 +29,10 @@ python -m http.server 8765
 ```
 
 `type`: 재개발 · 재건축 · 신속통합기획 · 모아타운 / `stage`: 0 후보지 · 1 구역지정 · 2 조합설립 · 3 사업시행 · 4 관리처분 · 5 이주·착공
+
+## 정비구역 경계
+
+`data/shp/UD602_seoul.*` 는 국토교통부 연속주제도 「도시및주거환경정비/정비구역」(서울, 2026-11 기준) 원본 그대로입니다.
+출처: 국토교통부 브이월드 공간정보 다운로드 (https://www.vworld.kr/dtmk/dtmk_ntads_s002.do?dsId=30335&svcCde=MK), 라이선스 CC BY-NC-ND.
+새 구역이 지정되면 같은 페이지에서 `LSMD_CONT_UD602_서울.zip` 을 다시 받아 같은 이름으로 덮어씁니다.
+`data/geo.json` 은 빌라 지번별 좌표 캐시입니다.
